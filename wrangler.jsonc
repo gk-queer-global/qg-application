@@ -24,5 +24,29 @@
   //                Local: copy .dev.vars.example to .dev.vars.
   "vars": {
     "LOG_LEVEL": "INFO"
+  },
+  // Named environments. Bindings and vars are not inherited, so each one lists its own.
+  // With the Cloudflare Vite plugin the environment is chosen at build time
+  // (CLOUDFLARE_ENV=staging npm run build), then `wrangler deploy` ships that build.
+  // scripts/deploy.ts does all of it: `node scripts/deploy.ts --target staging`.
+  "env": {
+    "staging": {
+      "name": "qg-application-staging",
+      // Custom Domain: Cloudflare creates the DNS record and its own certificate,
+      // so a two-level subdomain needs no extra certificate product.
+      "routes": [{ "pattern": "qg-application.staging.grandkru.com", "custom_domain": true }],
+      "workers_dev": false,
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "qg-application-staging",
+          "database_id": "7bf98bae-ea55-449f-ab61-c8f97b35eb4e",
+          "migrations_dir": "migrations"
+        }
+      ],
+      "vars": {
+        "LOG_LEVEL": "INFO"
+      }
+    }
   }
 }

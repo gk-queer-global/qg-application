@@ -171,7 +171,7 @@ worker-configuration.d.ts
 test-results/
 playwright-report/
 *.tsbuildinfo
-conformance-report.json
+conformance-report*.json
 
 # Node helper modules (the Python rule above ignores every lib/ folder)
 !scripts/lib/

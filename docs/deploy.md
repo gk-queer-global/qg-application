@@ -1,67 +1,74 @@
 # Deploying to Cloudflare
 
-**Status: not done.** Nothing below has been run. No D1 database, secret,
-Worker or route exists yet. Each step creates or changes something in the
-Cloudflare account, so run it only once the owner has approved.
+## Staging
 
-## What has to exist first
+Staging is `https://qg-application.staging.grandkru.com`, the Worker
+`qg-application-staging` with its own D1 database `qg-application-staging`
+(both in `wrangler.jsonc` → `env.staging`).
 
-| Thing | Where it is used | Created by |
-| --- | --- | --- |
-| D1 database `qg-application` | `wrangler.jsonc` → `d1_databases[0]` (binding `DB`) | step 2 |
-| Secret `ADMIN_TOKEN` | API bearer token and admin sign-in; also derives the cookie signing key | step 4 |
-| A route or custom domain on `grandkru.com` | public address | step 6 |
+It deploys automatically: `.github/workflows/deploy-staging.yml` runs the whole
+test suite, then `node scripts/deploy.ts --target staging`, which
+
+1. builds with `CLOUDFLARE_ENV=staging` (the Vite plugin picks the environment
+   at build time and writes a flattened deploy config to `build/server/`),
+2. applies `migrations/` to the remote staging database,
+3. deploys, uploading `ADMIN_TOKEN` with the same version (`--secrets-file`),
+   so the new Worker never runs without it,
+4. waits for `/health` to answer 200 (a first deploy to a Custom Domain needs a
+   minute or two for DNS and the certificate),
+5. checks the home page renders as HTML,
+6. runs hub-framework's conformance suite against the live URL. Every case
+   tags its rows with a run id, so it is safe on the shared staging database,
+   but it leaves those rows behind.
+
+The steps are classes in `scripts/lib/deploy/` (one `DeployStep` each, run by
+`DeployPipeline`), unit-tested in `test/unit/deploy.test.ts`. That test also
+checks every registered target matches `wrangler.jsonc`.
+
+### One-time setup
+
+The workflow needs three secrets. Until they exist the deploy job reports
+"skipped" and the tests still run.
+
+| Secret | Value |
+| --- | --- |
+| `CLOUDFLARE_API_TOKEN` | API token with Account → Workers Scripts: Edit, Account → D1: Edit, Zone `grandkru.com` → Workers Routes: Edit |
+| `CLOUDFLARE_ACCOUNT_ID` | the account that owns the `grandkru.com` zone |
+| `QG_STAGING_ADMIN_TOKEN` | a random value of 32+ characters, for example `openssl rand -base64 36` |
+
+The two Cloudflare secrets can be set once at the `gk-queer-global` org level
+for every repo that deploys a Worker. The admin token is per app.
+
+### Running it by hand
+
+With the three values in the environment (for example through
+`doppler run -- ...`):
+
+```sh
+npm run setup
+node scripts/deploy.ts --target staging            # add --no-conformance to skip the suite
+```
+
+Do **not** load `seed/seed.sql` into a remote database. It is sample data.
+
+Rotating `ADMIN_TOKEN` signs every admin out, because the session cookie's
+signing key is derived from it.
+
+## Production
+
+Not set up. To add it: create a D1 database, add `env.production` to
+`wrangler.jsonc` (its own `name`, `routes`, `d1_databases` and `vars`; these
+are not inherited), register a `DeployTarget` in
+`scripts/lib/deploy/deploy-target.ts`, and run the conformance step only on
+staging. Before public launch:
+
+- Add a rate-limiting rule (WAF → Rate limiting rules) for `POST /admin/login`
+  and `POST /api/resource`, for example 10 requests per minute per IP.
+- Optional: put `/admin*` behind Cloudflare Access as a second gate.
+- Workers Logs are already on (`observability.enabled`).
 
 The Worker needs the Workers Paid plan only if traffic goes beyond the free
-limits. D1 has a free allowance too. Check the account's current plan before
-going live.
-
-## Steps
-
-1. Sign in and choose the account:
-   ```sh
-   npx wrangler login
-   npx wrangler whoami
-   ```
-2. Create the database and paste its id into `wrangler.jsonc`, in place of the
-   placeholder `00000000-0000-0000-0000-000000000000`:
-   ```sh
-   npx wrangler d1 create qg-application
-   ```
-3. Build, then apply the migrations to the remote database. Run `npm run build`
-   first: wrangler reads the generated config under `build/server/`, which
-   points `migrations_dir` at `migrations/`.
-   ```sh
-   npm run setup && npm run build
-   npx wrangler d1 migrations apply DB --remote
-   ```
-   Do **not** load `seed/seed.sql` into production. It is sample data.
-4. Set the admin token. Use a long random value, at least 32 characters. The
-   brute-force rate limit on sign-in is not built yet (see step 7).
-   ```sh
-   openssl rand -base64 36 | npx wrangler secret put ADMIN_TOKEN
-   ```
-   Rotating the token later signs every admin out, because the session
-   cookie's signing key is derived from it.
-5. Deploy:
-   ```sh
-   npx wrangler deploy
-   ```
-   Then check `https://qg-application.<account-subdomain>.workers.dev/health`
-   and run the conformance suite against that address with the new token.
-6. Add the domain. In `wrangler.jsonc`, add a custom domain, for example:
-   ```jsonc
-   "routes": [{ "pattern": "qg-application.staging.grandkru.com", "custom_domain": true }]
-   ```
-   The `<app>.staging.grandkru.com` pattern for staging, and the
-   production name, need the owner's confirmation. Then run
-   `npx wrangler deploy` again. The `grandkru.com` zone must be on the same
-   Cloudflare account. Cloudflare creates the DNS record and certificate.
-7. Before public launch:
-   - Add a rate-limiting rule (WAF → Rate limiting rules) for `POST /admin/login`
-     and `POST /api/resource`, for example 10 requests per minute per IP.
-   - Optional: put `/admin*` behind Cloudflare Access as a second gate.
-   - Turn on Workers Logs (already `observability.enabled` in `wrangler.jsonc`).
+limits. D1 has a free allowance too.
 
 ## Later: the Cloudflare Vite plugin 2.x
 

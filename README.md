@@ -74,5 +74,7 @@ same-origin `Origin` (React Router's own check and `SameOriginGuard`).
 
 ## Deploying
 
-Not done yet. See [docs/deploy.md](docs/deploy.md). Manual checks are in
+Staging (`https://qg-application.staging.grandkru.com`) deploys from GitHub
+Actions after the tests pass: `node scripts/deploy.ts --target staging`. It
+needs three secrets first. See [docs/deploy.md](docs/deploy.md). Manual checks are in
 [docs/manual-test-steps.md](docs/manual-test-steps.md).

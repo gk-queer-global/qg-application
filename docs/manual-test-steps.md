@@ -19,6 +19,11 @@ first deploy, with JavaScript both on and off.
 2. Open http://localhost:8787 in a browser. Keep the browser's developer tools
    open on the Network tab.
 
+   On staging, use https://qg-application.staging.grandkru.com instead and
+   sign in with the staging admin token (`QG_STAGING_ADMIN_TOKEN`). Staging
+   starts empty apart from rows the conformance suite leaves (titles end in a
+   run id), so submit a few resources first.
+
 ## Directory (`/`)
 
 3. Load `/`.

@@ -5,6 +5,8 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+  # deploy-staging.yml runs the whole suite first and deploys only if it passes.
+  workflow_call:
 
 permissions:
   contents: read
