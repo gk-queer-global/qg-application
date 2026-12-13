@@ -1,0 +1,38 @@
+# The Resource aggregate, in the hub's descriptor format (Go hub YAML plus the
+# edge hub's lifecycle and query blocks). Loaded at build time by the
+# hubDescriptors() Vite plugin from @queerglobal/hub-edge/vite.
+apiVersion: v1
+specType: Aggregate
+spec:
+  name: resource
+  apiName: api
+  isPublic: true
+  schemaName: Resource
+  schemaVersion: v1.0.0
+  lifecycle:
+    initial: pending
+    states: [pending, approved, rejected]
+    public: [approved]
+    transitions:
+      - { name: approve, from: [pending], to: approved }
+      - { name: reject, from: [pending], to: rejected }
+  query:
+    search: [title, description]
+    filters: [kind]
+  handlers:
+    - methods: [GET, POST]
+      inbound:
+        - name: RequestLogger
+          type: RequestLogger
+          precedence: 1
+          config: { logAtLevel: DEBUG }
+      outbound:
+        - name: ResponseCodeLogger
+          type: ResponseLogger
+          precedence: 32000
+          onError: LogAndIgnore
+          config: { logAtLevel: DEBUG }
+      target:
+        name: persistResource
+        type: D1
+        config: { binding: DB, table: resource }

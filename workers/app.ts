@@ -1,0 +1,20 @@
+import { RouterContextProvider, createRequestHandler } from 'react-router';
+import { applicationContext } from '../app/server/application-context.server';
+import { Application, type WorkerEnv } from '../app/server/application.server';
+
+const pages = createRequestHandler(() => import('virtual:react-router/server-build'), import.meta.env.MODE);
+
+/**
+ * The Worker: the hub answers `/health` and `/api/...` (the HTTP contract),
+ * React Router renders every other path. Both share one Application, so
+ * pages and API use the same services and the same D1 database.
+ */
+export default {
+  async fetch(request, env, ctx): Promise<Response> {
+    const application = Application.create(env, ctx, request);
+    if (application.hub.owns(new URL(request.url))) return application.hub.handle(request);
+    const context = new RouterContextProvider();
+    context.set(applicationContext, application);
+    return pages(request, context);
+  },
+} satisfies ExportedHandler<WorkerEnv>;
