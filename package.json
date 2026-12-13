@@ -16,7 +16,7 @@
     "preview": "npm run build && vite preview",
     "start": "npm run build && wrangler dev --port 8787",
     "typegen": "wrangler types && react-router typegen",
-    "typecheck": "wrangler types && react-router typegen && tsc -b",
+    "typecheck": "wrangler types && react-router typegen && tsc -b && tsc -p test && tsc -p test/integration",
     "db:migrate:local": "wrangler d1 migrations apply DB --local",
     "db:seed:local": "wrangler d1 execute DB --local --file=seed/seed.sql",
     "test": "npm run test:unit && npm run test:integration && npm run test:e2e",

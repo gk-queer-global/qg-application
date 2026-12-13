@@ -13,7 +13,7 @@ export function memoryApplication(options: { adminToken?: string | undefined; cl
   const adminToken = 'adminToken' in options ? options.adminToken : UNIT_ADMIN_TOKEN;
   const ids = new SequentialIds();
   const build = (request: Request = new Request(`${TEST_ORIGIN}/`)) =>
-    Application.create({ DB: undefined as unknown as D1Database, ...(adminToken === undefined ? {} : { ADMIN_TOKEN: adminToken }) }, undefined, request, {
+    Application.create({ DB: undefined as never, ...(adminToken === undefined ? {} : { ADMIN_TOKEN: adminToken }) }, undefined, request, {
       repositories: new RepositoryRegistry().register('D1', () => repository),
       clock,
       ids,

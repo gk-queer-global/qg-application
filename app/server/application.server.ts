@@ -15,7 +15,7 @@ import {
   type IdGenerator,
   type Logger,
 } from '@queerglobal/hub-edge';
-import { d1RepositoryFactory } from '@queerglobal/hub-edge/d1';
+import { d1RepositoryFactory, type D1DatabaseLike } from '@queerglobal/hub-edge/d1';
 import resourceDescriptorDocument from '../../aggregates/resource.aggregate.yaml';
 import { RESOURCE_SCHEMA, RESOURCE_SCHEMA_NAME, RESOURCE_SCHEMA_VERSION } from '../domain/resource-schema';
 import { AdminGate, SignedCookieAdminSessionStore, type AdminSessionStore } from './admin-gate.server';
@@ -25,7 +25,7 @@ import { SameOriginGuard } from './same-origin-guard.server';
 
 /** The bindings and variables this Worker reads (see wrangler.jsonc). */
 export interface WorkerEnv {
-  readonly DB: D1Database;
+  readonly DB: D1DatabaseLike;
   /** Secret. Without it nobody is admin (API and pages fail closed). */
   readonly ADMIN_TOKEN?: string;
   readonly LOG_LEVEL?: string;
