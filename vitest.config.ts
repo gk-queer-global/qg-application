@@ -9,7 +9,7 @@ import { defineConfig } from 'vitest/config';
  * - `integration`: inside workerd (Miniflare) with a local D1 database that
  *   has this repository's migrations applied: the real D1 adapter, real
  *   Web Crypto cookie signing, the real composition root.
- * - `e2e`: Node, against a running Worker (`BASE_URL`); started and torn
+ * - `e2e`: Node, against a running Worker (`E2E_BASE_URL`; Vite reserves BASE_URL); started and torn
  *   down by scripts/e2e.ts, which also runs the conformance suite.
  */
 export default defineConfig(async () => {
