@@ -28,7 +28,7 @@ export interface FormState {
 type MessageBuilder = (field: FormField) => string;
 
 const MESSAGES: Readonly<Record<string, MessageBuilder>> = {
-  required: (field) => `Enter ${field.label.toLowerCase()}.`,
+  required: (field) => (field.control === 'select' ? `Choose a ${field.label.toLowerCase()}.` : `Enter a ${field.label.toLowerCase()}.`),
   minLength: (field) => `${field.label} must be at least ${field.minLength ?? 0} characters.`,
   maxLength: (field) => `${field.label} must be at most ${field.maxLength ?? 0} characters.`,
   enum: (field) => `Choose a ${field.label.toLowerCase()} from the list.`,
@@ -83,17 +83,23 @@ export class ResourceForm {
 
   /**
    * One message per field from the schema issues (the first issue per field
-   * wins). Issues about unknown fields go under `form`.
+   * wins), in the form's field order so the error summary reads top to
+   * bottom. Issues about unknown fields go under `form`, last.
    */
   static errorsOf(issues: readonly ValidationIssue[]): Record<string, string> {
-    const errors: Record<string, string> = {};
+    const found: Record<string, string> = {};
     for (const issue of issues) {
       const name = issue.path.split('/')[1] ?? '';
       const field = ResourceForm.field(name);
       const key = field ? field.name : 'form';
-      if (errors[key] !== undefined) continue;
+      if (found[key] !== undefined) continue;
       const build = MESSAGES[issue.keyword];
-      errors[key] = field && build ? build(field) : issue.message;
+      found[key] = field && build ? build(field) : issue.message;
+    }
+    const errors: Record<string, string> = {};
+    for (const key of [...ResourceForm.#fields.map((field) => field.name), 'form']) {
+      const message = found[key];
+      if (message !== undefined) errors[key] = message;
     }
     return errors;
   }

@@ -31,8 +31,10 @@ export interface WorkerEnv {
   readonly LOG_LEVEL?: string;
 }
 
-/** Seams for tests: replace the clock, ids, logger or session store. */
+/** Seams for tests: replace the clock, ids, logger, storage adapters or session store. */
 export interface ApplicationOverrides {
+  /** Repository adapters by target type. Default: `D1` backed by `env`. */
+  readonly repositories?: RepositoryRegistry;
   readonly clock?: Clock;
   readonly ids?: IdGenerator;
   readonly logger?: Logger;
@@ -65,7 +67,7 @@ export class Application {
     const hub = Hub.create({
       descriptors: DESCRIPTORS,
       schemas: new SchemaRegistry(new CfWorkerSchemaValidatorFactory()).register(RESOURCE_SCHEMA_NAME, RESOURCE_SCHEMA_VERSION, RESOURCE_SCHEMA),
-      repositories: new RepositoryRegistry().register('D1', d1RepositoryFactory(env as unknown as Readonly<Record<string, unknown>>)),
+      repositories: overrides.repositories ?? new RepositoryRegistry().register('D1', d1RepositoryFactory(env as unknown as Readonly<Record<string, unknown>>)),
       authenticator,
       logger,
       clock,
