@@ -47,7 +47,7 @@ test('a member submits, an admin approves, the public finds it with the kind fil
   await expectNoAxeViolations(page);
 
   await page.getByRole('button', { name: 'Sign out' }).click();
-  await page.getByLabel('Search').fill(title);
+  await page.getByLabel('Search', { exact: true }).fill(title);
   await page.getByLabel('Kind').selectOption('medical');
   await page.getByRole('button', { name: 'Search' }).click();
   await expect(page.getByRole('link', { name: title })).toBeVisible();
@@ -62,5 +62,5 @@ test('the whole flow works with the keyboard alone', async ({ page }) => {
   await expect(page.getByRole('link', { name: 'Skip to main content' })).toBeFocused();
   await page.keyboard.press('Enter');
   await page.keyboard.press('Tab');
-  await expect(page.getByLabel('Search')).toBeFocused();
+  await expect(page.getByLabel('Search', { exact: true })).toBeFocused();
 });
