@@ -1,0 +1,91 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+  # deploy-staging.yml runs the whole suite first and deploys only if it passes.
+  workflow_call:
+
+permissions:
+  contents: read
+
+env:
+  WRANGLER_SEND_METRICS: 'false'
+
+jobs:
+  test:
+    name: typecheck, unit, integration (workerd + D1), e2e (conformance + SSR pages)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # The hub library and the conformance suite come from the hub-framework submodule (public, no token needed).
+          submodules: true
+      - uses: actions/setup-node@v4
+        with:
+          # React Router 8 needs Node 22.22 or later; the scripts use Node's built-in TypeScript type stripping.
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            vendor/hub-framework/edge/package-lock.json
+            vendor/hub-framework/conformance/runner/package-lock.json
+      - name: build the edge library from the submodule
+        run: npm run edge:build
+      - run: npm ci
+      - run: npm run typecheck
+      - name: seed data matches the schema and seed.sql is up to date
+        run: node scripts/seed.ts --check
+      - name: unit tests (Node)
+        run: npm run test:unit
+      - name: integration tests (workerd + local D1)
+        run: npm run test:integration
+      - name: end-to-end (wrangler dev + local D1, conformance suite, SSR page flows)
+        run: npm run test:e2e
+      - name: keep the conformance report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: conformance-report
+          path: conformance-report.json
+          if-no-files-found: ignore
+      - name: production build size
+        run: |
+          npm run build
+          echo "### Worker bundle" >> "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+          find build/server -name '*.js' -exec sh -c 'printf "%8d bytes gzip  %s\n" "$(gzip -9c "$1" | wc -c)" "$1"' _ {} \; >> "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+      - run: npm audit --omit=dev --audit-level=high
+
+  browser:
+    name: browser e2e (Playwright, Chromium, axe)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            vendor/hub-framework/edge/package-lock.json
+      - run: npm run edge:build
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:browser
+        env:
+          CI: 'true'
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: |
+            playwright-report
+            test-results
