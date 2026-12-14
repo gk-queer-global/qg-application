@@ -27,21 +27,37 @@ checks every registered target matches `wrangler.jsonc`.
 
 ### One-time setup
 
-The workflow needs three secrets. Until they exist the deploy job reports
-"skipped" and the tests still run.
+The workflow needs two secrets in the repo's `staging` environment. Until they
+exist the deploy job reports "skipped" and the tests still run. The Cloudflare
+account id is not a secret; it is `account_id` in `wrangler.jsonc`.
 
 | Secret | Value |
 | --- | --- |
 | `CLOUDFLARE_API_TOKEN` | API token with Account → Workers Scripts: Edit, Account → D1: Edit, Zone `grandkru.com` → Workers Routes: Edit |
-| `CLOUDFLARE_ACCOUNT_ID` | the account that owns the `grandkru.com` zone |
-| `QG_STAGING_ADMIN_TOKEN` | a random value of 32+ characters, for example `openssl rand -base64 36` |
+| `QG_STAGING_ADMIN_TOKEN` | a random value of 32+ characters |
 
-The two Cloudflare secrets can be set once at the `gk-queer-global` org level
-for every repo that deploys a Worker. The admin token is per app.
+[skeleton-key](https://github.com/mnyon-grandkru/skeleton-key) sets both from
+Doppler. `locate` finds the stored Cloudflare token that passes read-only
+checks for this account and zone, and `sync` creates the admin token in Doppler
+if it is missing, then copies both into the environment. Values are never
+printed. On a machine where `doppler` and `gh` are signed in:
+
+```sh
+pip install "skeleton-key[github-target] @ git+https://github.com/mnyon-grandkru/skeleton-key@main"
+export DOPPLER_TOKEN="$(doppler configure get token --plain)" GITHUB_TOKEN="$(gh auth token)"
+CF="$(python -m skeleton_key locate cloudflare --account-id 120d0baf442854f3f9b21e237688ae98 --zone grandkru.com --print-ref)"
+python -m skeleton_key sync --target github-environment \
+  --repo gk-queer-global/qg-application --environment staging \
+  --doppler-project grandkru --doppler-config prd \
+  --generate QG_STAGING_ADMIN_TOKEN \
+  --names "QG_STAGING_ADMIN_TOKEN,$CF" --rename "${CF##*/}=CLOUDFLARE_API_TOKEN" \
+  --ticket GKT-2215 --yes
+gh workflow run deploy-staging.yml -R gk-queer-global/qg-application --ref claude/project-thread-varrr5
+```
 
 ### Running it by hand
 
-With the three values in the environment (for example through
+With the two values in the environment (for example through
 `doppler run -- ...`):
 
 ```sh

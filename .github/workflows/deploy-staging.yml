@@ -5,11 +5,12 @@ name: Deploy staging
 # hub conformance suite). All the steps live in scripts/deploy.ts; this file
 # only supplies credentials.
 #
-# Secrets (org or repo level):
+# Secrets (in the staging environment):
 #   CLOUDFLARE_API_TOKEN    Account: Workers Scripts Edit, D1 Edit;
 #                           Zone grandkru.com: Workers Routes Edit
-#   CLOUDFLARE_ACCOUNT_ID   the account that owns grandkru.com
 #   QG_STAGING_ADMIN_TOKEN  the staging Worker's admin token (32+ characters)
+# The account id is not a secret and lives in wrangler.jsonc ("account_id").
+# skeleton-key copies both secrets from Doppler (see docs/deploy.md).
 # Until they exist the deploy job reports "skipped" instead of failing.
 
 on:
@@ -49,7 +50,6 @@ jobs:
       url: https://qg-application.staging.grandkru.com
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       ADMIN_TOKEN: ${{ secrets.QG_STAGING_ADMIN_TOKEN }}
     steps:
       - name: credentials present
@@ -57,7 +57,6 @@ jobs:
         run: |
           missing=""
           [ -n "$CLOUDFLARE_API_TOKEN" ] || missing="$missing CLOUDFLARE_API_TOKEN"
-          [ -n "$CLOUDFLARE_ACCOUNT_ID" ] || missing="$missing CLOUDFLARE_ACCOUNT_ID"
           [ -n "$ADMIN_TOKEN" ] || missing="$missing QG_STAGING_ADMIN_TOKEN"
           if [ -n "$missing" ]; then
             echo "ready=false" >> "$GITHUB_OUTPUT"

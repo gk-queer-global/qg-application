@@ -2,6 +2,9 @@
   "$schema": "node_modules/wrangler/config-schema.json",
   // One Worker serves the React Router pages and the hub API (/health, /api/resource...).
   "name": "qg-application",
+  // The Cloudflare account that owns the grandkru.com zone. Not a secret; wrangler
+  // reads it from here, so CI only needs CLOUDFLARE_API_TOKEN.
+  "account_id": "120d0baf442854f3f9b21e237688ae98",
   "main": "./workers/app.ts",
   "compatibility_date": "2026-12-01",
   "compatibility_flags": ["nodejs_compat"],

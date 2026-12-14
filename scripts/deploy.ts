@@ -4,8 +4,8 @@
  *   node scripts/deploy.ts --target staging [--no-conformance]
  *
  * Needs in the environment:
- *   CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID  read by wrangler
- *   ADMIN_TOKEN                                  the Worker's admin token (at least 32 characters)
+ *   CLOUDFLARE_API_TOKEN  read by wrangler (the account id is in wrangler.jsonc)
+ *   ADMIN_TOKEN           the Worker's admin token (at least 32 characters)
  *
  * Steps: build for the target's Cloudflare environment, apply D1 migrations
  * remotely, deploy with ADMIN_TOKEN uploaded alongside, wait for /health,
@@ -22,7 +22,7 @@ if (!values.target) {
   console.error(`usage: node scripts/deploy.ts --target <${deployTargets.names.join('|')}> [--no-conformance]`);
   process.exit(2);
 }
-const missing = ['CLOUDFLARE_API_TOKEN', 'CLOUDFLARE_ACCOUNT_ID', 'ADMIN_TOKEN'].filter((name) => !process.env[name]);
+const missing = ['CLOUDFLARE_API_TOKEN', 'ADMIN_TOKEN'].filter((name) => !process.env[name]);
 if (missing.length) {
   console.error(`missing environment variables: ${missing.join(', ')}`);
   process.exit(2);
