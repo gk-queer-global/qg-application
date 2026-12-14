@@ -43,17 +43,20 @@ if it is missing, then copies both into the environment. Values are never
 printed. On a machine where `doppler` and `gh` are signed in:
 
 ```sh
-pip install "skeleton-key[github-target] @ git+https://github.com/mnyon-grandkru/skeleton-key@d46f5a25b43be0e9cb66049432698edd4fbfb64f"
-export DOPPLER_TOKEN="$(doppler configure get token --plain)" GITHUB_TOKEN="$(gh auth token)"
-CF="$(python -m skeleton_key locate cloudflare --account-id 120d0baf442854f3f9b21e237688ae98 --zone grandkru.com --print-ref)"
-python -m skeleton_key sync --target github-environment \
-  --repo gk-queer-global/qg-application --environment staging \
-  --doppler-project grandkru --doppler-config prd \
-  --generate QG_STAGING_ADMIN_TOKEN \
-  --names "QG_STAGING_ADMIN_TOKEN,$CF" --rename "${CF##*/}=CLOUDFLARE_API_TOKEN" \
-  --ticket GKT-2215 --yes
-gh workflow run deploy-staging.yml -R gk-queer-global/qg-application --ref claude/project-thread-varrr5
+python3 -m venv ~/.venvs/skeleton-key \
+  && ~/.venvs/skeleton-key/bin/pip install -q "skeleton-key[github-target] @ git+https://github.com/mnyon-grandkru/skeleton-key@d46f5a25b43be0e9cb66049432698edd4fbfb64f" \
+  && export DOPPLER_TOKEN="$(doppler configure get token --plain)" GITHUB_TOKEN="$(gh auth token)" \
+  && SK=~/.venvs/skeleton-key/bin/python \
+  && CF="$($SK -m skeleton_key locate cloudflare --account-id 120d0baf442854f3f9b21e237688ae98 --zone grandkru.com --print-ref)" \
+  && $SK -m skeleton_key sync --target github-environment \
+       --repo gk-queer-global/qg-application --environment staging \
+       --names "${CF%/*}/QG_STAGING_ADMIN_TOKEN,$CF" --generate QG_STAGING_ADMIN_TOKEN \
+       --rename "${CF##*/}=CLOUDFLARE_API_TOKEN" --ticket GKT-2215 --yes \
+  && gh workflow run deploy-staging.yml -R gk-queer-global/qg-application --ref claude/project-thread-varrr5
 ```
+
+The admin token is created in the same Doppler config as the Cloudflare token
+that `locate` found, so it never depends on a config that may not exist.
 
 ### Running it by hand
 
