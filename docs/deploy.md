@@ -43,7 +43,7 @@ if it is missing, then copies both into the environment. Values are never
 printed. On a machine where `doppler` and `gh` are signed in:
 
 ```sh
-pip install "skeleton-key[github-target] @ git+https://github.com/mnyon-grandkru/skeleton-key@main"
+pip install "skeleton-key[github-target] @ git+https://github.com/mnyon-grandkru/skeleton-key@d46f5a25b43be0e9cb66049432698edd4fbfb64f"
 export DOPPLER_TOKEN="$(doppler configure get token --plain)" GITHUB_TOKEN="$(gh auth token)"
 CF="$(python -m skeleton_key locate cloudflare --account-id 120d0baf442854f3f9b21e237688ae98 --zone grandkru.com --print-ref)"
 python -m skeleton_key sync --target github-environment \
