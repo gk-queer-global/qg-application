@@ -6,8 +6,10 @@ import type { Clock, CommandRunner, HttpProbe, Logger, SecretsFiles } from './po
 export interface DeployContext {
   readonly target: DeployTarget;
   readonly projectDir: string;
+  readonly revision: string;
   /** Admin token for the Worker; uploaded as the ADMIN_TOKEN secret with the new version. */
   readonly adminToken: string;
+  readonly stagingPassword: string;
   readonly runner: CommandRunner;
   readonly probe: HttpProbe;
   readonly secrets: SecretsFiles;
@@ -32,7 +34,18 @@ const wrangler = (context: DeployContext): string => join(context.projectDir, 'n
 export class BuildStep implements DeployStep {
   readonly name = 'build';
   async run(context: DeployContext): Promise<void> {
-    await context.runner.run('npm', ['run', 'build'], { cwd: context.projectDir, env: { ...quietEnv, CLOUDFLARE_ENV: context.target.cloudflareEnv } });
+    // Node omits undefined entries from the child process environment.
+    await context.runner.run('npm', ['run', 'build'], {
+      cwd: context.projectDir,
+      env: {
+        ...quietEnv,
+        VITE_QG_RELEASE_SHA: context.revision,
+        CLOUDFLARE_ENV: context.target.cloudflareEnv,
+        CLOUDFLARE_API_TOKEN: undefined,
+        STAGING_PASSWORD: undefined,
+        ADMIN_TOKEN: undefined,
+      },
+    });
   }
 }
 
@@ -55,7 +68,7 @@ export class ApplyRemoteMigrationsStep implements DeployStep {
 export class DeployWorkerStep implements DeployStep {
   readonly name = 'deploy';
   async run(context: DeployContext): Promise<void> {
-    await context.secrets.withSecretsFile({ ADMIN_TOKEN: context.adminToken }, (path) =>
+    await context.secrets.withSecretsFile({ ADMIN_TOKEN: context.adminToken, STAGING_PASSWORD: context.stagingPassword }, (path) =>
       context.runner.run(wrangler(context), ['deploy', '--secrets-file', path], { cwd: context.projectDir, env: quietEnv }),
     );
   }
@@ -160,6 +173,9 @@ export class DeployPipeline {
 
   async run(context: DeployContext): Promise<DeployResult> {
     if (context.adminToken.length < 32) throw new Error('ADMIN_TOKEN must be at least 32 characters');
+    if (!/^[!-~]{16,}$/.test(context.stagingPassword) || context.stagingPassword === context.adminToken) {
+      throw new Error('Use a separate printable ASCII staging password of at least 16 characters');
+    }
     const timings: Record<string, number> = {};
     for (const step of this.steps) {
       context.logger.info(`[${context.target.name}] ${step.name}`);

@@ -39,6 +39,8 @@
       // so a two-level subdomain needs no extra certificate product.
       "routes": [{ "pattern": "qg-application.staging.grandkru.com", "custom_domain": true }],
       "workers_dev": false,
+      "preview_urls": false,
+      "assets": { "binding": "ASSETS", "run_worker_first": true },
       "d1_databases": [
         {
           "binding": "DB",
@@ -48,6 +50,7 @@
         }
       ],
       "vars": {
+        "STAGING_AUTH": "required",
         "LOG_LEVEL": "INFO"
       }
     }

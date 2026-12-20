@@ -1,17 +1,7 @@
 name: Deploy staging
 
-# Deploys the Worker to https://qg-application.staging.grandkru.com after the
-# full test suite passes, then checks the live Worker (health, home page,
-# hub conformance suite). All the steps live in scripts/deploy.ts; this file
-# only supplies credentials.
-#
-# Secrets (in the staging environment):
-#   CLOUDFLARE_API_TOKEN    Account: Workers Scripts Edit, D1 Edit;
-#                           Zone grandkru.com: Workers Routes Edit
-#   QG_STAGING_ADMIN_TOKEN  the staging Worker's admin token (32+ characters)
-# The account id is not a secret and lives in wrangler.jsonc ("account_id").
-# skeleton-key copies both secrets from Doppler (see docs/deploy.md).
-# Until they exist the deploy job reports "skipped" instead of failing.
+# Runs the full local suite before deploying. Hosted checks only read staging.
+# Skeleton Key supplies the staging environment secrets documented in docs/deploy.md.
 
 on:
   push:
@@ -20,11 +10,6 @@ on:
       # Prototype B is deployed from its PR branch until that PR merges.
       - claude/project-thread-varrr5
   workflow_dispatch:
-    inputs:
-      conformance:
-        description: Run the hub conformance suite against staging after the deploy
-        type: boolean
-        default: true
 
 permissions:
   contents: read
@@ -48,30 +33,23 @@ jobs:
     environment:
       name: staging
       url: https://qg-application.staging.grandkru.com
-    env:
-      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-      ADMIN_TOKEN: ${{ secrets.QG_STAGING_ADMIN_TOKEN }}
     steps:
-      - name: credentials present
-        id: credentials
+      - name: Require staging credentials
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN != '' }}
+          STAGING_PASSWORD: ${{ secrets.QG_STAGING_HTTP_PASSWORD != '' }}
+          ADMIN_TOKEN: ${{ secrets.QG_STAGING_ADMIN_TOKEN != '' }}
         run: |
-          missing=""
-          [ -n "$CLOUDFLARE_API_TOKEN" ] || missing="$missing CLOUDFLARE_API_TOKEN"
-          [ -n "$ADMIN_TOKEN" ] || missing="$missing QG_STAGING_ADMIN_TOKEN"
-          if [ -n "$missing" ]; then
-            echo "ready=false" >> "$GITHUB_OUTPUT"
-            echo "::notice title=Staging deploy skipped::missing secrets:$missing"
-            echo "### Staging deploy skipped" >> "$GITHUB_STEP_SUMMARY"
-            echo "Missing secrets:$missing (see the top of deploy-staging.yml)." >> "$GITHUB_STEP_SUMMARY"
-          else
-            echo "ready=true" >> "$GITHUB_OUTPUT"
-          fi
-      - if: steps.credentials.outputs.ready == 'true'
-        uses: actions/checkout@v4
+          for name in CLOUDFLARE_API_TOKEN ADMIN_TOKEN STAGING_PASSWORD; do
+            if [ "${!name}" != true ]; then
+              echo "::error::Missing staging credential $name"
+              exit 1
+            fi
+          done
+      - uses: actions/checkout@v4
         with:
           submodules: true
-      - if: steps.credentials.outputs.ready == 'true'
-        uses: actions/setup-node@v4
+      - uses: actions/setup-node@v4
         with:
           node-version: '22'
           cache: npm
@@ -79,17 +57,11 @@ jobs:
             package-lock.json
             vendor/hub-framework/edge/package-lock.json
             vendor/hub-framework/conformance/runner/package-lock.json
-      - if: steps.credentials.outputs.ready == 'true'
-        run: npm run edge:build
-      - if: steps.credentials.outputs.ready == 'true'
-        run: npm ci
+      - run: npm run edge:build
+      - run: npm ci
       - name: build, migrate, deploy, check live
-        if: steps.credentials.outputs.ready == 'true'
-        run: node scripts/deploy.ts --target staging ${{ (github.event_name == 'workflow_dispatch' && !inputs.conformance) && '--no-conformance' || '' }}
-      - name: keep the staging conformance report
-        if: always() && steps.credentials.outputs.ready == 'true'
-        uses: actions/upload-artifact@v4
-        with:
-          name: conformance-report-staging
-          path: conformance-report.staging.json
-          if-no-files-found: ignore
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          STAGING_PASSWORD: ${{ secrets.QG_STAGING_HTTP_PASSWORD }}
+          ADMIN_TOKEN: ${{ secrets.QG_STAGING_ADMIN_TOKEN }}
+        run: node scripts/deploy.ts --target staging

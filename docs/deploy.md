@@ -6,80 +6,46 @@ Staging is `https://qg-application.staging.grandkru.com`, the Worker
 `qg-application-staging` with its own D1 database `qg-application-staging`
 (both in `wrangler.jsonc` → `env.staging`).
 
-It deploys automatically: `.github/workflows/deploy-staging.yml` runs the whole
-test suite, then `node scripts/deploy.ts --target staging`, which
+The staging workflow runs local tests, builds for the staging environment, applies
+the staging D1 migrations, and uploads the Worker and its secrets together.
+It checks that signed-out requests to the homepage and health endpoint receive
+a Basic challenge and that signed-in requests succeed. Run write-capable
+conformance tests against the isolated local D1 used in CI.
 
-1. builds with `CLOUDFLARE_ENV=staging` (the Vite plugin picks the environment
-   at build time and writes a flattened deploy config to `build/server/`),
-2. applies `migrations/` to the remote staging database,
-3. deploys, uploading `ADMIN_TOKEN` with the same version (`--secrets-file`),
-   so the new Worker never runs without it,
-4. waits for `/health` to answer 200 (a first deploy to a Custom Domain needs a
-   minute or two for DNS and the certificate),
-5. checks the home page renders as HTML,
-6. runs hub-framework's conformance suite against the live URL. Every case
-   tags its rows with a run id, so it is safe on the shared staging database,
-   but it leaves those rows behind.
+### Staging access
 
-The steps are classes in `scripts/lib/deploy/` (one `DeployStep` each, run by
-`DeployPipeline`), unit-tested in `test/unit/deploy.test.ts`. That test also
-checks every registered target matches `wrangler.jsonc`.
+Use HTTP Basic username `reviewer` and the staging review password over HTTPS.
+This protects pages, static assets, health, and the API. The admin login still
+requires its separate token. API clients that need bearer authorization can
+send the staging Basic credential in `X-Staging-Authorization` on that origin.
 
-### One-time setup
+Use Skeleton Key to sync the verified staging credentials from Doppler into
+the repository's `staging` environment. Missing credentials fail the deploy.
+Before syncing credentials, the release owner records the approved protected
+deployment branch and restricts the GitHub staging environment to it. Confirm
+the Cloudflare token scope and expiry, account, custom domain, D1 database ID
+and the independent sources of both application credentials.
 
-The workflow needs two secrets in the repo's `staging` environment. Until they
-exist the deploy job reports "skipped" and the tests still run. The Cloudflare
-account id is not a secret; it is `account_id` in `wrangler.jsonc`.
+Keep three separate records for a release:
 
-| Secret | Value |
+- Migration: retain the staging D1 ID, applied migration names and result.
+- Worker release: retain the reviewed commit, Worker version ID and deployment result.
+- Hosted checks: record the anonymous Basic challenges and authenticated results
+  for `/health` and `/`. Both successful responses must carry `X-QG-Revision`
+  matching the reviewed commit. A missing or older revision fails the check.
+
+| GitHub environment secret | Purpose |
 | --- | --- |
-| `CLOUDFLARE_API_TOKEN` | API token with Account → Workers Scripts: Edit, Account → D1: Edit, Zone `grandkru.com` → Workers Routes: Edit |
-| `QG_STAGING_ADMIN_TOKEN` | a random value of 32+ characters |
-
-[skeleton-key](https://github.com/mnyon-grandkru/skeleton-key) sets both from
-Doppler. `locate` finds the stored Cloudflare token that passes read-only
-checks for this account and zone, and `sync` creates the admin token in Doppler
-if it is missing, then copies both into the environment. Values are never
-printed. On a machine where `doppler` and `gh` are signed in:
-
-```sh
-python3 -m venv ~/.venvs/skeleton-key \
-  && ~/.venvs/skeleton-key/bin/pip install -q "skeleton-key[github-target] @ git+https://github.com/mnyon-grandkru/skeleton-key@d46f5a25b43be0e9cb66049432698edd4fbfb64f" \
-  && export DOPPLER_TOKEN="$(doppler configure get token --plain)" GITHUB_TOKEN="$(gh auth token)" \
-  && SK=~/.venvs/skeleton-key/bin/python \
-  && CF="$($SK -m skeleton_key locate cloudflare --account-id 120d0baf442854f3f9b21e237688ae98 --zone grandkru.com --print-ref)" \
-  && $SK -m skeleton_key sync --target github-environment \
-       --repo gk-queer-global/qg-application --environment staging \
-       --names "${CF%/*}/QG_STAGING_ADMIN_TOKEN,$CF" --generate QG_STAGING_ADMIN_TOKEN \
-       --rename "${CF##*/}=CLOUDFLARE_API_TOKEN" --ticket GKT-2215 --yes \
-  && gh workflow run deploy-staging.yml -R gk-queer-global/qg-application --ref claude/project-thread-varrr5
-```
-
-The admin token is created in the same Doppler config as the Cloudflare token
-that `locate` found, so it never depends on a config that may not exist.
-
-### Running it by hand
-
-With the two values in the environment (for example through
-`doppler run -- ...`):
-
-```sh
-npm run setup
-node scripts/deploy.ts --target staging            # add --no-conformance to skip the suite
-```
-
-Do **not** load `seed/seed.sql` into a remote database. It is sample data.
-
-Rotating `ADMIN_TOKEN` signs every admin out, because the session cookie's
-signing key is derived from it.
+| `CLOUDFLARE_API_TOKEN` | Scoped deployment access for the intended staging account and zone |
+| `QG_STAGING_ADMIN_TOKEN` | Application administrator token, at least 32 characters |
+| `QG_STAGING_HTTP_PASSWORD` | Independent random reviewer password, at least 16 printable non-space ASCII characters |
 
 ## Production
 
 Not set up. To add it: create a D1 database, add `env.production` to
 `wrangler.jsonc` (its own `name`, `routes`, `d1_databases` and `vars`; these
 are not inherited), register a `DeployTarget` in
-`scripts/lib/deploy/deploy-target.ts`, and run the conformance step only on
-staging. Before public launch:
+`scripts/lib/deploy/deploy-target.ts`, and keep write tests isolated. Before public launch:
 
 - Add a rate-limiting rule (WAF → Rate limiting rules) for `POST /admin/login`
   and `POST /api/resource`, for example 10 requests per minute per IP.
