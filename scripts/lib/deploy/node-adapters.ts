@@ -14,12 +14,23 @@ export class SpawnCommandRunner implements CommandRunner {
 
 /** Real HTTP via fetch, with a per-request timeout and no redirect following. */
 export class FetchHttpProbe implements HttpProbe {
+  readonly #origin: string;
+  readonly #password: string;
   readonly #timeoutMs: number;
-  constructor(timeoutMs = 15_000) {
+  constructor(origin: string, password: string, timeoutMs = 15_000) {
+    this.#origin = origin;
+    this.#password = password;
     this.#timeoutMs = timeoutMs;
   }
   async get(url: URL): Promise<ProbeResponse> {
-    const response = await fetch(url, { redirect: 'manual', signal: AbortSignal.timeout(this.#timeoutMs) });
+    if (url.origin !== this.#origin) throw new Error('Staging probe origin mismatch');
+    const init = { redirect: 'manual', signal: AbortSignal.timeout(this.#timeoutMs) } as const;
+    const anonymous = await fetch(url, init);
+    await anonymous.body?.cancel();
+    if (anonymous.status !== 401 || !/^Basic /i.test(anonymous.headers.get('www-authenticate') ?? '')) {
+      throw new Error('Staging did not require HTTP Basic authentication');
+    }
+    const response = await fetch(url, { ...init, headers: { Authorization: 'Basic ' + btoa('reviewer:' + this.#password) } });
     return { status: response.status, body: await response.text() };
   }
 }

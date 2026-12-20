@@ -76,6 +76,7 @@ function context(overrides: Partial<DeployContext> = {}): DeployContext & { runn
     target,
     projectDir: '/repo',
     adminToken,
+    stagingPassword: "fake-staging-password",
     runner: new RecordingRunner(),
     probe: new ScriptedProbe([{ status: 200, body: '<!DOCTYPE html><html lang="en"></html>' }]),
     secrets: new FakeSecrets(),
@@ -154,7 +155,7 @@ describe('deploy steps', () => {
       ctx.runner.calls.push({ command, args, options: options ?? {} });
     };
     await new DeployWorkerStep().run(ctx);
-    expect(ctx.secrets.written).toEqual([{ ADMIN_TOKEN: adminToken }]);
+    expect(ctx.secrets.written).toEqual([{ ADMIN_TOKEN: adminToken, STAGING_PASSWORD: ctx.stagingPassword }]);
     expect(openDuringDeploy).toBe(true);
     expect(ctx.secrets.open).toBe(false);
     expect(ctx.runner.calls[0]?.args).toEqual(['deploy', '--secrets-file', '/tmp/fake/secrets.json']);

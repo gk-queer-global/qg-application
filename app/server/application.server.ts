@@ -25,6 +25,9 @@ import { SameOriginGuard } from './same-origin-guard.server';
 
 /** The bindings and variables this Worker reads (see wrangler.jsonc). */
 export interface WorkerEnv {
+  readonly STAGING_AUTH?: string;
+  readonly STAGING_PASSWORD?: string;
+  readonly ASSETS?: Fetcher;
   readonly DB: D1DatabaseLike;
   /** Secret. Without it nobody is admin (API and pages fail closed). */
   readonly ADMIN_TOKEN?: string;

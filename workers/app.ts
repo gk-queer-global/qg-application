@@ -1,6 +1,7 @@
 import { RouterContextProvider, createRequestHandler } from 'react-router';
 import { applicationContext } from '../app/server/application-context.server';
 import { Application, type WorkerEnv } from '../app/server/application.server';
+import { withStagingAccess } from './staging-access';
 
 const pages = createRequestHandler(() => import('virtual:react-router/server-build'), import.meta.env.MODE);
 
@@ -11,10 +12,23 @@ const pages = createRequestHandler(() => import('virtual:react-router/server-bui
  */
 export default {
   async fetch(request, env, ctx): Promise<Response> {
-    const application = Application.create(env, ctx, request);
-    if (application.hub.owns(new URL(request.url))) return application.hub.handle(request);
-    const context = new RouterContextProvider();
-    context.set(applicationContext, application);
-    return pages(request, context);
+    if (env.STAGING_AUTH === 'required') {
+      return withStagingAccess(request, env.STAGING_PASSWORD, async clean => {
+        if (env.ASSETS && (clean.method === 'GET' || clean.method === 'HEAD')) {
+          const asset = await env.ASSETS.fetch(clean);
+          if (asset.status !== 404) return asset;
+        }
+        return serve(clean, env, ctx);
+      });
+    }
+    return serve(request, env, ctx);
   },
 } satisfies ExportedHandler<WorkerEnv>;
+
+async function serve(request: Request, env: WorkerEnv, ctx: ExecutionContext): Promise<Response> {
+  const application = Application.create(env, ctx, request);
+  if (application.hub.owns(new URL(request.url))) return application.hub.handle(request);
+  const context = new RouterContextProvider();
+  context.set(applicationContext, application);
+  return pages(request, context);
+}
