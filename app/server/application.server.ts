@@ -27,7 +27,7 @@ import { SameOriginGuard } from './same-origin-guard.server';
 export interface WorkerEnv {
   readonly STAGING_AUTH?: string;
   readonly STAGING_PASSWORD?: string;
-  readonly ASSETS?: Fetcher;
+  readonly ASSETS?: { fetch(request: Request): Promise<Response> };
   readonly DB: D1DatabaseLike;
   /** Secret. Without it nobody is admin (API and pages fail closed). */
   readonly ADMIN_TOKEN?: string;
