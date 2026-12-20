@@ -137,7 +137,8 @@ describe('deploy steps', () => {
   it('builds for the target Cloudflare environment', async () => {
     const ctx = context();
     await new BuildStep().run(ctx);
-    expect(ctx.runner.calls).toEqual([{ command: 'npm', args: ['run', 'build'], options: { cwd: '/repo', env: { CI: 'true', WRANGLER_SEND_METRICS: 'false', CLOUDFLARE_ENV: 'staging' } } }]);
+    const env = { CI: 'true', WRANGLER_SEND_METRICS: 'false', CLOUDFLARE_ENV: 'staging', CLOUDFLARE_API_TOKEN: undefined, STAGING_PASSWORD: undefined, ADMIN_TOKEN: undefined };
+    expect(ctx.runner.calls).toStrictEqual([{ command: 'npm', args: ['run', 'build'], options: { cwd: '/repo', env } }]);
   });
 
   it('applies migrations to the remote database of that environment', async () => {

@@ -33,7 +33,17 @@ const wrangler = (context: DeployContext): string => join(context.projectDir, 'n
 export class BuildStep implements DeployStep {
   readonly name = 'build';
   async run(context: DeployContext): Promise<void> {
-    await context.runner.run('npm', ['run', 'build'], { cwd: context.projectDir, env: { ...quietEnv, CLOUDFLARE_ENV: context.target.cloudflareEnv } });
+    // Node omits undefined entries from the child process environment.
+    await context.runner.run('npm', ['run', 'build'], {
+      cwd: context.projectDir,
+      env: {
+        ...quietEnv,
+        CLOUDFLARE_ENV: context.target.cloudflareEnv,
+        CLOUDFLARE_API_TOKEN: undefined,
+        STAGING_PASSWORD: undefined,
+        ADMIN_TOKEN: undefined,
+      },
+    });
   }
 }
 
