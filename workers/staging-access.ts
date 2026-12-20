@@ -6,6 +6,7 @@ export async function withStagingAccess(
   request: Request,
   password: string | undefined,
   serve: (request: Request) => Promise<Response>,
+  revision?: string,
 ): Promise<Response> {
   const authorization = request.headers.get('Authorization') ?? '';
   const basic = /^Basic /i.test(authorization);
@@ -22,6 +23,7 @@ export async function withStagingAccess(
   if (basic) clean.headers.delete('Authorization');
   const original = await serve(clean);
   const response = new Response(original.body, original);
+  if (revision) response.headers.set('X-QG-Revision', revision);
   response.headers.set('Cache-Control', 'private, no-store');
   return response;
 }

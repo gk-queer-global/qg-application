@@ -19,7 +19,7 @@ export default {
           if (asset.status !== 404) return asset;
         }
         return serve(clean, env, ctx);
-      });
+      }, import.meta.env.VITE_QG_RELEASE_SHA);
     }
     return serve(request, env, ctx);
   },

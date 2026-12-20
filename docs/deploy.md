@@ -21,7 +21,18 @@ send the staging Basic credential in `X-Staging-Authorization` on that origin.
 
 Use Skeleton Key to sync the verified staging credentials from Doppler into
 the repository's `staging` environment. Missing credentials fail the deploy.
-Confirm the account, target D1, and reviewed revision before releasing.
+Before syncing credentials, the release owner records the approved protected
+deployment branch and restricts the GitHub staging environment to it. Confirm
+the Cloudflare token scope and expiry, account, custom domain, D1 database ID
+and the independent sources of both application credentials.
+
+Keep three separate records for a release:
+
+- Migration: retain the staging D1 ID, applied migration names and result.
+- Worker release: retain the reviewed commit, Worker version ID and deployment result.
+- Hosted checks: record the anonymous Basic challenges and authenticated results
+  for `/health` and `/`. Both successful responses must carry `X-QG-Revision`
+  matching the reviewed commit. A missing or older revision fails the check.
 
 | GitHub environment secret | Purpose |
 | --- | --- |

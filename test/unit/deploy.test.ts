@@ -1,5 +1,8 @@
-import { readFile } from 'node:fs/promises';
-import { describe, expect, it } from 'vitest';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { FetchHttpProbe, SpawnCommandRunner } from '../../scripts/lib/deploy/node-adapters.ts';
 import {
   ApplyRemoteMigrationsStep,
   BuildStep,
@@ -75,6 +78,7 @@ function context(overrides: Partial<DeployContext> = {}): DeployContext & { runn
   return {
     target,
     projectDir: '/repo',
+    revision: 'a'.repeat(40),
     adminToken,
     stagingPassword: "fake-staging-password",
     runner: new RecordingRunner(),
@@ -133,11 +137,81 @@ describe('the registered targets match wrangler.jsonc', async () => {
   });
 });
 
+describe('FetchHttpProbe', () => {
+  const url = target.url('/health');
+  const password = 'fixture-review-password';
+  const revision = 'a'.repeat(40);
+  const probe = new FetchHttpProbe(target.origin, password, revision);
+  const challenge = () => new Response(null, { status: 401, headers: { 'WWW-Authenticate': 'Basic realm="staging"' } });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('checks the anonymous challenge first, then reads the authenticated revision', async () => {
+    const fetch = vi.fn().mockResolvedValueOnce(challenge()).mockResolvedValueOnce(
+      new Response('healthy', { headers: { 'X-QG-Revision': revision } }),
+    );
+    vi.stubGlobal('fetch', fetch);
+    await expect(probe.get(url)).resolves.toEqual({ status: 200, body: 'healthy' });
+    const [firstUrl, first] = fetch.mock.calls[0]!;
+    const [secondUrl, second] = fetch.mock.calls[1]!;
+    expect([firstUrl, secondUrl]).toEqual([url, url]);
+    expect(first).toMatchObject({ redirect: 'manual' });
+    expect(first.headers).toBeUndefined();
+    expect(second).toMatchObject({ redirect: 'manual', headers: { Authorization: 'Basic ' + btoa('reviewer:' + password) } });
+  });
+
+  it.each([200, 302, 401])('withholds credentials when the anonymous response lacks a Basic challenge (%i)', async status => {
+    const fetch = vi.fn().mockResolvedValue(new Response(null, { status, headers: { Location: 'https://other.example/' } }));
+    vi.stubGlobal('fetch', fetch);
+    await expect(probe.get(url)).rejects.toThrow(/Basic authentication/);
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('refuses another origin before either request', async () => {
+    const fetch = vi.fn();
+    vi.stubGlobal('fetch', fetch);
+    await expect(probe.get(new URL('https://other.example/'))).rejects.toThrow(/origin mismatch/);
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it.each([null, 'b'.repeat(40)])('rejects a successful response from a missing or stale revision', async observed => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(challenge()).mockResolvedValueOnce(
+      new Response('healthy', { headers: observed ? { 'X-QG-Revision': observed } : {} }),
+    ));
+    await expect(probe.get(url)).rejects.toThrow(/expected release revision/);
+  });
+
+  it('returns an authenticated redirect without following it', async () => {
+    const fetch = vi.fn().mockResolvedValueOnce(challenge()).mockResolvedValueOnce(Response.redirect('https://other.example/'));
+    vi.stubGlobal('fetch', fetch);
+    await expect(probe.get(url)).resolves.toMatchObject({ status: 302 });
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(fetch.mock.calls[1]![1].redirect).toBe('manual');
+  });
+});
+
 describe('deploy steps', () => {
+  it('builds in a real npm child with its revision and without staging credentials', async () => {
+    const projectDir = await mkdtemp(join(tmpdir(), 'qg-build-test-'));
+    try {
+      for (const name of ['ADMIN_TOKEN', 'STAGING_PASSWORD', 'CLOUDFLARE_API_TOKEN']) vi.stubEnv(name, 'test-only');
+      await writeFile(join(projectDir, 'package.json'), JSON.stringify({ scripts: { build: 'node check.cjs' } }));
+      await writeFile(join(projectDir, 'check.cjs'), [
+        "const assert = require('node:assert/strict');",
+        "for (const name of ['ADMIN_TOKEN', 'STAGING_PASSWORD', 'CLOUDFLARE_API_TOKEN']) assert.equal(name in process.env, false);",
+        "assert.equal(process.env.VITE_QG_RELEASE_SHA, 'a'.repeat(40));",
+        "assert.equal(process.env.CLOUDFLARE_ENV, 'staging');",
+      ].join('\n'));
+      await new BuildStep().run({ ...context(), projectDir, runner: new SpawnCommandRunner() });
+    } finally {
+      vi.unstubAllEnvs();
+      await rm(projectDir, { recursive: true, force: true });
+    }
+  });
+
   it('builds for the target Cloudflare environment', async () => {
     const ctx = context();
     await new BuildStep().run(ctx);
-    const env = { CI: 'true', WRANGLER_SEND_METRICS: 'false', CLOUDFLARE_ENV: 'staging', CLOUDFLARE_API_TOKEN: undefined, STAGING_PASSWORD: undefined, ADMIN_TOKEN: undefined };
+    const env = { CI: 'true', VITE_QG_RELEASE_SHA: ctx.revision, WRANGLER_SEND_METRICS: 'false', CLOUDFLARE_ENV: 'staging', CLOUDFLARE_API_TOKEN: undefined, STAGING_PASSWORD: undefined, ADMIN_TOKEN: undefined };
     expect(ctx.runner.calls).toStrictEqual([{ command: 'npm', args: ['run', 'build'], options: { cwd: '/repo', env } }]);
   });
 

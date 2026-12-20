@@ -9,7 +9,8 @@ describe('staging HTTP authentication', () => {
   it.each([undefined, 'Basic malformed', 'Basic ' + btoa('someone:' + password)])('challenges unauthorized access', async header => {
     const serve = vi.fn();
     const request = new Request(url, { headers: header ? { Authorization: header } : {} });
-    const response = await withStagingAccess(request, password, serve);
+    const response = await withStagingAccess(request, password, serve, 'a'.repeat(40));
+    expect(response.headers.has('X-QG-Revision')).toBe(false);
     expect(response.status).toBe(401);
     expect(response.headers.get('WWW-Authenticate')).toContain('Basic');
     expect(await response.text()).toBe('');
@@ -26,7 +27,8 @@ describe('staging HTTP authentication', () => {
       expect(clean.headers.get('Authorization')).toBe(api ? 'Bearer test-admin' : null);
       expect(clean.headers.has('X-Staging-Authorization')).toBe(false);
       return new Response('fixture', { status: 201 });
-    });
+    }, 'a'.repeat(40));
+    expect(response.headers.get('X-QG-Revision')).toBe('a'.repeat(40));
     expect(response.status).toBe(201);
     expect(await response.text()).toBe('fixture');
     expect(response.headers.get('Cache-Control')).toBe('private, no-store');

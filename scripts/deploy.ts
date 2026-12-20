@@ -6,11 +6,13 @@
  * Needs in the environment:
  *   CLOUDFLARE_API_TOKEN  read by wrangler (the account id is in wrangler.jsonc)
  *   ADMIN_TOKEN           the Worker's admin token (at least 32 characters)
+ *   STAGING_PASSWORD      independent HTTP Basic password for the reviewer
  *
  * Steps: build for the target's Cloudflare environment, apply D1 migrations
- * remotely, deploy with ADMIN_TOKEN uploaded alongside, wait for /health,
+ * remotely, deploy with both Worker secrets uploaded alongside, wait for /health,
  * check the signed-out challenge and authenticated home page.
  */
+import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { DeployPipeline, DeployStepFailed } from './lib/deploy/deploy-pipeline.ts';
@@ -31,18 +33,25 @@ if (missing.length) {
 
 const target = deployTargets.get(values.target);
 try {
+  const projectDir = fileURLToPath(new URL('../', import.meta.url));
+  const git = (...args: string[]) => execFileSync('git', args, { cwd: projectDir, encoding: 'utf8' }).trim();
+  const revision = git('rev-parse', '--verify', 'HEAD');
+  if (git('status', '--porcelain') || (process.env.GITHUB_SHA && process.env.GITHUB_SHA !== revision)) {
+    throw new Error('Release requires a clean checkout at the intended commit');
+  }
   const result = await DeployPipeline.standard({ conformance: false }).run({
     target,
-    projectDir: fileURLToPath(new URL('../', import.meta.url)),
+    projectDir,
+    revision,
     adminToken: process.env['ADMIN_TOKEN'] ?? '',
     runner: new SpawnCommandRunner(),
     stagingPassword: process.env.STAGING_PASSWORD!,
-    probe: new FetchHttpProbe(target.origin, process.env.STAGING_PASSWORD!),
+    probe: new FetchHttpProbe(target.origin, process.env.STAGING_PASSWORD!, revision),
     secrets: new TempSecretsFiles(),
     clock: systemClock,
     logger: consoleLogger,
   });
-  console.log(`deployed ${target.workerName} to ${target.baseUrl.href}`);
+  console.log(`verified ${target.workerName} revision ${revision} at ${target.baseUrl.href}`);
   console.log(`deploy timings (ms): ${JSON.stringify(result.timings)}`);
 } catch (error) {
   console.error(error instanceof DeployStepFailed ? error.message : error);

@@ -6,6 +6,7 @@ import type { Clock, CommandRunner, HttpProbe, Logger, SecretsFiles } from './po
 export interface DeployContext {
   readonly target: DeployTarget;
   readonly projectDir: string;
+  readonly revision: string;
   /** Admin token for the Worker; uploaded as the ADMIN_TOKEN secret with the new version. */
   readonly adminToken: string;
   readonly stagingPassword: string;
@@ -38,6 +39,7 @@ export class BuildStep implements DeployStep {
       cwd: context.projectDir,
       env: {
         ...quietEnv,
+        VITE_QG_RELEASE_SHA: context.revision,
         CLOUDFLARE_ENV: context.target.cloudflareEnv,
         CLOUDFLARE_API_TOKEN: undefined,
         STAGING_PASSWORD: undefined,
