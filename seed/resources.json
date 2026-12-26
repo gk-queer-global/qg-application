@@ -1,0 +1,12 @@
+[
+  { "status": "approved", "body": { "title": "Capital Region Trans Health Clinic", "kind": "medical", "location": "Albany, NY", "link": "https://example.org/clinic", "description": "Walk-in hormone care and primary care for trans and nonbinary adults." } },
+  { "status": "approved", "body": { "title": "Name Change Fund", "kind": "financial", "location": "New York State", "description": "Grants that cover court fees for legal name changes." } },
+  { "status": "approved", "body": { "title": "Queer Youth Shelter Beds", "kind": "housing", "location": "Troy, NY", "description": "Emergency beds and case management for LGBTQ+ youth aged 16 to 24." } },
+  { "status": "approved", "body": { "title": "Pride Legal Aid Desk", "kind": "legal", "location": "Online", "link": "https://example.org/legal", "description": "Free advice on discrimination, documents and immigration questions." } },
+  { "status": "approved", "body": { "title": "Rainbow Business Mixer", "kind": "business", "location": "Schenectady, NY", "description": "Monthly networking night for queer-owned businesses." } },
+  { "status": "approved", "body": { "title": "Sunday Pride Picnic", "kind": "event", "location": "Washington Park, Albany", "description": "Bring a dish; everyone welcome." } },
+  { "status": "approved", "body": { "title": "Peer Support Circle", "kind": "community", "location": "Online", "description": "Weekly video meet-up for queer and trans folks over 50." } },
+  { "status": "pending", "body": { "title": "Gender-Affirming Clothing Swap", "kind": "community", "location": "Albany, NY", "description": "Waiting for review." } },
+  { "status": "pending", "body": { "title": "Sliding-Scale Therapy Practice", "kind": "medical", "location": "Online", "link": "https://example.org/therapy" } },
+  { "status": "rejected", "body": { "title": "Spam listing", "kind": "business" } }
+]

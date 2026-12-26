@@ -1,0 +1,51 @@
+{
+  "name": "qg-application",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "QueerGlobal resource directory: one Cloudflare Worker serving React Router pages and the hub API from D1.",
+  "license": "Apache-2.0",
+  "engines": {
+    "node": ">=22.22"
+  },
+  "scripts": {
+    "edge:build": "npm --prefix vendor/hub-framework/edge ci && npm --prefix vendor/hub-framework/edge run build",
+    "setup": "git submodule update --init --recursive && npm run edge:build && npm ci",
+    "dev": "react-router dev",
+    "build": "react-router build",
+    "preview": "npm run build && vite preview",
+    "start": "npm run build && wrangler dev --port 8787",
+    "typegen": "wrangler types && react-router typegen",
+    "typecheck": "wrangler types && react-router typegen && tsc -b && tsc -p test && tsc -p test/integration",
+    "db:migrate:local": "wrangler d1 migrations apply DB --local",
+    "db:seed:local": "node scripts/seed.ts --check && wrangler d1 execute DB --local --file=seed/seed.sql",
+    "test": "npm run test:unit && npm run test:integration && npm run test:e2e",
+    "test:unit": "vitest run --project unit",
+    "test:integration": "vitest run --project integration",
+    "test:e2e": "node scripts/e2e.ts",
+    "test:browser": "playwright test"
+  },
+  "dependencies": {
+    "@queerglobal/hub-edge": "file:vendor/hub-framework/edge",
+    "isbot": "^5.2.5",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-router": "^8.5.4"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@cloudflare/vite-plugin": "^1.72.2",
+    "@cloudflare/vitest-plugin": "^1.11.3",
+    "@cloudflare/workers-types": "^5.20261210.1",
+    "@playwright/test": "^1.66.0",
+    "@react-router/dev": "^8.5.4",
+    "@types/node": "^22.20.8",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "node-html-parser": "^9.0.20",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.2",
+    "vitest": "^5.1.2",
+    "wrangler": "^4.173.1"
+  }
+}

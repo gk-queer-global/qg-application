@@ -1,0 +1,4 @@
+[submodule "vendor/hub-framework"]
+	path = vendor/hub-framework
+	url = https://github.com/grand-kru-technologies/hub-framework.git
+	branch = claude/project-thread-varrr5

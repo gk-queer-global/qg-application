@@ -1,0 +1,55 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  // One Worker serves the React Router pages and the hub API (/health, /api/resource...).
+  "name": "qg-application",
+  // The Cloudflare account that owns the grandkru.com zone. Not a secret; wrangler
+  // reads it from here, so CI only needs CLOUDFLARE_API_TOKEN.
+  "account_id": "120d0baf442854f3f9b21e237688ae98",
+  "main": "./workers/app.ts",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "observability": { "enabled": true },
+  "upload_source_maps": true,
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "qg-application",
+      // PLACEHOLDER. Before the first deploy run `wrangler d1 create qg-application`
+      // and paste the database_id it prints here (see docs/deploy.md).
+      // Local development and the tests ignore this value.
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "migrations"
+    }
+  ],
+  // Secrets (never put them here):
+  //   ADMIN_TOKEN  admin bearer token for the API and the admin sign-in page.
+  //                Production: `wrangler secret put ADMIN_TOKEN`.
+  //                Local: copy .dev.vars.example to .dev.vars.
+  "vars": {
+    "LOG_LEVEL": "INFO"
+  },
+  // Named environments. Bindings and vars are not inherited, so each one lists its own.
+  // With the Cloudflare Vite plugin the environment is chosen at build time
+  // (CLOUDFLARE_ENV=staging npm run build), then `wrangler deploy` ships that build.
+  // scripts/deploy.ts does all of it: `node scripts/deploy.ts --target staging`.
+  "env": {
+    "staging": {
+      "name": "qg-application-staging",
+      // Custom Domain: Cloudflare creates the DNS record and its own certificate,
+      // so a two-level subdomain needs no extra certificate product.
+      "routes": [{ "pattern": "qg-application.staging.grandkru.com", "custom_domain": true }],
+      "workers_dev": false,
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "qg-application-staging",
+          "database_id": "7bf98bae-ea55-449f-ab61-c8f97b35eb4e",
+          "migrations_dir": "migrations"
+        }
+      ],
+      "vars": {
+        "LOG_LEVEL": "INFO"
+      }
+    }
+  }
+}
