@@ -16,10 +16,15 @@ test suite, then `node scripts/deploy.ts --target staging`, which
    so the new Worker never runs without it,
 4. waits for `/health` to answer 200 (a first deploy to a Custom Domain needs a
    minute or two for DNS and the certificate),
-5. checks the home page renders as HTML,
-6. runs hub-framework's conformance suite against the live URL. Every case
-   tags its rows with a run id, so it is safe on the shared staging database,
-   but it leaves those rows behind.
+5. checks the home page renders as HTML (read-only).
+
+Write-capable conformance tests (which create and approve synthetic directory
+rows) run against a fresh, isolated local D1 database in `ci.yml`
+(`npm run test:e2e`). They do **not** run against the shared `staging` D1
+database: `staging` sets `allowWriteConformance: false`, so `DeployPipeline`
+refuses write conformance on `staging` before building or deploying. Any future
+hosted write test must target a separate isolated D1 environment with
+`allowWriteConformance: true`.
 
 The steps are classes in `scripts/lib/deploy/` (one `DeployStep` each, run by
 `DeployPipeline`), unit-tested in `test/unit/deploy.test.ts`. That test also
@@ -65,7 +70,7 @@ With the two values in the environment (for example through
 
 ```sh
 npm run setup
-node scripts/deploy.ts --target staging            # add --no-conformance to skip the suite
+node scripts/deploy.ts --target staging            # read-only checks (/health, /) only
 ```
 
 Do **not** load `seed/seed.sql` into a remote database. It is sample data.
@@ -78,8 +83,8 @@ signing key is derived from it.
 Not set up. To add it: create a D1 database, add `env.production` to
 `wrangler.jsonc` (its own `name`, `routes`, `d1_databases` and `vars`; these
 are not inherited), register a `DeployTarget` in
-`scripts/lib/deploy/deploy-target.ts`, and run the conformance step only on
-staging. Before public launch:
+`scripts/lib/deploy/deploy-target.ts` (with `allowWriteConformance: false`), and
+run write-capable conformance tests only against an isolated test database. Before public launch:
 
 - Add a rate-limiting rule (WAF → Rate limiting rules) for `POST /admin/login`
   and `POST /api/resource`, for example 10 requests per minute per IP.

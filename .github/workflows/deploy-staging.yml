@@ -1,17 +1,16 @@
 name: Deploy staging
 
 # Deploys the Worker to https://qg-application.staging.grandkru.com after the
-# full test suite passes, then checks the live Worker (health, home page,
-# hub conformance suite). All the steps live in scripts/deploy.ts; this file
-# only supplies credentials.
+# full test suite passes, then runs read-only live checks (/health and the home
+# page). Write-capable conformance tests run against an isolated local D1 in
+# ci.yml and are never run against the shared staging D1 database.
 #
 # Secrets (in the staging environment):
 #   CLOUDFLARE_API_TOKEN    Account: Workers Scripts Edit, D1 Edit;
 #                           Zone grandkru.com: Workers Routes Edit
 #   QG_STAGING_ADMIN_TOKEN  the staging Worker's admin token (32+ characters)
 # The account id is not a secret and lives in wrangler.jsonc ("account_id").
-# skeleton-key copies both secrets from Doppler (see docs/deploy.md).
-# Until they exist the deploy job reports "skipped" instead of failing.
+# Until both secrets exist the deploy job reports "skipped" instead of failing.
 
 on:
   push:
@@ -20,11 +19,6 @@ on:
       # Prototype B is deployed from its PR branch until that PR merges.
       - claude/project-thread-varrr5
   workflow_dispatch:
-    inputs:
-      conformance:
-        description: Run the hub conformance suite against staging after the deploy
-        type: boolean
-        default: true
 
 permissions:
   contents: read
@@ -41,7 +35,7 @@ jobs:
     uses: ./.github/workflows/ci.yml
 
   deploy:
-    name: deploy to staging and check it live
+    name: deploy to staging and run read-only live checks
     needs: tests
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -78,18 +72,10 @@ jobs:
           cache-dependency-path: |
             package-lock.json
             vendor/hub-framework/edge/package-lock.json
-            vendor/hub-framework/conformance/runner/package-lock.json
       - if: steps.credentials.outputs.ready == 'true'
         run: npm run edge:build
       - if: steps.credentials.outputs.ready == 'true'
         run: npm ci
-      - name: build, migrate, deploy, check live
+      - name: build, migrate, deploy, check live (read-only)
         if: steps.credentials.outputs.ready == 'true'
-        run: node scripts/deploy.ts --target staging ${{ (github.event_name == 'workflow_dispatch' && !inputs.conformance) && '--no-conformance' || '' }}
-      - name: keep the staging conformance report
-        if: always() && steps.credentials.outputs.ready == 'true'
-        uses: actions/upload-artifact@v4
-        with:
-          name: conformance-report-staging
-          path: conformance-report.staging.json
-          if-no-files-found: ignore
+        run: node scripts/deploy.ts --target staging

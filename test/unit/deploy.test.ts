@@ -181,24 +181,45 @@ describe('deploy steps', () => {
     await expect(new SmokePagesStep().run(context({ probe: new ScriptedProbe([{ status: 500, body: '<html>' }]) }))).rejects.toThrow(/HTTP 500/u);
   });
 
-  it('runs the conformance suite against the live origin with the admin token', async () => {
+  it('refuses to run the write-capable conformance suite against a shared target', async () => {
     const ctx = context();
+    await expect(new RemoteConformanceStep().run(ctx)).rejects.toThrow(/isolated D1 test target/u);
+    expect(ctx.runner.calls).toEqual([]);
+  });
+
+  it('runs the conformance suite against an isolated test target with allowWriteConformance', async () => {
+    const isolatedTarget = new DeployTarget({
+      name: 'conformance-isolated',
+      cloudflareEnv: 'conformance-isolated',
+      workerName: 'w-isolated',
+      databaseBinding: 'DB',
+      baseUrl: 'https://isolated.staging.example.org/',
+      allowWriteConformance: true,
+    });
+    const ctx = context({ target: isolatedTarget });
     await new RemoteConformanceStep().run(ctx);
     const suite = ctx.runner.calls[1];
-    expect(suite?.args).toEqual(['bin/conformance.ts', '--base-url', 'https://app.staging.example.org', '--cases', '../cases', '--report', '/repo/conformance-report.staging.json']);
+    expect(suite?.args).toEqual(['bin/conformance.ts', '--base-url', 'https://isolated.staging.example.org', '--cases', '../cases', '--report', '/repo/conformance-report.conformance-isolated.json']);
     expect(suite?.options).toEqual({ cwd: '/repo/vendor/hub-framework/conformance/runner', env: { ADMIN_TOKEN: adminToken } });
   });
 });
 
 describe('DeployPipeline', () => {
-  it('runs the standard steps in order: build, migrate, deploy, then the live checks', () => {
-    expect(DeployPipeline.standard({ conformance: true }).steps.map((s) => s.name)).toEqual(['build', 'migrate', 'deploy', 'health', 'pages', 'conformance']);
+  it('defaults to read-only live checks and only adds conformance when opted in', () => {
+    expect(DeployPipeline.standard().steps.map((s) => s.name)).toEqual(['build', 'migrate', 'deploy', 'health', 'pages']);
     expect(DeployPipeline.standard({ conformance: false }).steps.map((s) => s.name)).toEqual(['build', 'migrate', 'deploy', 'health', 'pages']);
+    expect(DeployPipeline.standard({ conformance: true }).steps.map((s) => s.name)).toEqual(['build', 'migrate', 'deploy', 'health', 'pages', 'conformance']);
+  });
+
+  it('refuses write conformance on a shared target before running build or deploy', async () => {
+    const ctx = context();
+    await expect(DeployPipeline.standard({ conformance: true }).run(ctx)).rejects.toThrow(/isolated D1 test target/u);
+    expect(ctx.runner.calls).toEqual([]);
   });
 
   it('stops at the first failing step and names it', async () => {
     const ctx = context({ runner: new RecordingRunner((call) => call.args.includes('migrations')) });
-    const run = DeployPipeline.standard({ conformance: true }).run(ctx);
+    const run = DeployPipeline.standard().run(ctx);
     await expect(run).rejects.toBeInstanceOf(DeployStepFailed);
     await expect(run).rejects.toMatchObject({ step: 'migrate' });
     expect(ctx.runner.calls.map((c) => c.args[0])).toEqual(['run', 'd1']);
@@ -245,5 +266,26 @@ describe('TempSecretsFiles', async () => {
       }),
     ).rejects.toThrow('deploy failed');
     await expect(access(path)).rejects.toThrow();
+  });
+});
+
+describe('staging deploy workflow stays read-only', async () => {
+  const workflow = await readFile(new URL('.github/workflows/deploy-staging.yml', root), 'utf8');
+  const cli = await readFile(new URL('scripts/deploy.ts', root), 'utf8');
+
+  it('keeps allowWriteConformance off on the registered staging target', () => {
+    expect(deployTargets.get('staging').allowWriteConformance).toBe(false);
+  });
+
+  it('runs deploy.ts for staging without enabling write conformance', () => {
+    expect(workflow).toContain('run: node scripts/deploy.ts --target staging');
+    expect(workflow).not.toContain('--with-conformance');
+    expect(workflow).not.toContain('conformance-report-staging');
+    expect(workflow).not.toMatch(/^\s*conformance:\s*$/mu);
+  });
+
+  it('keeps write conformance opt-in in scripts/deploy.ts', () => {
+    expect(cli).toContain("'with-conformance': { type: 'boolean', default: false }");
+    expect(cli).not.toContain('no-conformance');
   });
 });

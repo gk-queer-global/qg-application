@@ -1,8 +1,9 @@
 /**
  * Where a deploy goes. A target is a value object: the Cloudflare environment
  * the build selects (wrangler.jsonc `env.<name>`), the Worker that environment
- * names, the D1 binding whose migrations run first, and the public URL the
- * post-deploy checks call.
+ * names, the D1 binding whose migrations run first, the public URL the
+ * post-deploy checks call, and whether write-capable conformance tests are
+ * allowed against its D1 database (false by default for shared databases).
  */
 export class DeployTarget {
   readonly name: string;
@@ -10,8 +11,16 @@ export class DeployTarget {
   readonly workerName: string;
   readonly databaseBinding: string;
   readonly baseUrl: URL;
+  readonly allowWriteConformance: boolean;
 
-  constructor(props: { name: string; cloudflareEnv: string; workerName: string; databaseBinding: string; baseUrl: string }) {
+  constructor(props: {
+    name: string;
+    cloudflareEnv: string;
+    workerName: string;
+    databaseBinding: string;
+    baseUrl: string;
+    allowWriteConformance?: boolean;
+  }) {
     if (!/^[a-z][a-z0-9-]*$/u.test(props.name)) throw new Error(`deploy target name "${props.name}" must be lower-case letters, digits and dashes`);
     if (!/^[a-z][a-z0-9-]*$/u.test(props.cloudflareEnv)) throw new Error(`Cloudflare environment "${props.cloudflareEnv}" must be lower-case letters, digits and dashes`);
     const baseUrl = new URL(props.baseUrl);
@@ -22,6 +31,7 @@ export class DeployTarget {
     this.workerName = props.workerName;
     this.databaseBinding = props.databaseBinding;
     this.baseUrl = baseUrl;
+    this.allowWriteConformance = props.allowWriteConformance ?? false;
   }
 
   /** A URL on the target, for example `url('/health')`. */
@@ -65,5 +75,8 @@ export const deployTargets = new DeployTargetRegistry([
     workerName: 'qg-application-staging',
     databaseBinding: 'DB',
     baseUrl: 'https://qg-application.staging.grandkru.com/',
+    // Shared staging D1: hosted deploy checks stay read-only (/health, /).
+    // Write-capable conformance tests require an isolated D1 test database.
+    allowWriteConformance: false,
   }),
 ]);

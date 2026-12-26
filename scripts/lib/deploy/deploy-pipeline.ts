@@ -105,14 +105,23 @@ export class SmokePagesStep implements DeployStep {
   }
 }
 
+function assertWriteConformanceAllowed(target: DeployTarget): void {
+  if (!target.allowWriteConformance) {
+    throw new Error(
+      `refusing to run write-capable conformance suite against "${target.name}" (${target.origin}): target does not allow write conformance; use an isolated D1 test target`,
+    );
+  }
+}
+
 /**
- * hub-framework's conformance suite against the deployed Worker. Every case
- * tags what it creates with a run id, so it is safe on a shared database; it
- * does leave those rows behind, which is why it runs on staging, not production.
+ * hub-framework's write-capable conformance suite against an isolated test
+ * Worker. Creates and approves synthetic directory rows, so it only runs when
+ * the target explicitly enables `allowWriteConformance`.
  */
 export class RemoteConformanceStep implements DeployStep {
   readonly name = 'conformance';
   async run(context: DeployContext): Promise<void> {
+    assertWriteConformanceAllowed(context.target);
     const runnerDir = join(context.projectDir, 'vendor/hub-framework/conformance/runner');
     await context.runner.run('npm', ['ci', '--no-audit', '--no-fund'], { cwd: runnerDir });
     await context.runner.run(
@@ -151,15 +160,22 @@ export class DeployPipeline {
     this.steps = steps;
   }
 
-  /** The standard order: build, migrate, deploy, then check the live Worker. */
-  static standard(options: { conformance: boolean }): DeployPipeline {
+  /**
+   * The standard order: build, migrate, deploy, then read-only live checks
+   * (/health and /). Write-capable conformance tests are off by default and
+   * only permitted on targets with `allowWriteConformance: true`.
+   */
+  static standard(options: { conformance?: boolean } = {}): DeployPipeline {
     const steps: DeployStep[] = [new BuildStep(), new ApplyRemoteMigrationsStep(), new DeployWorkerStep(), new WaitForHealthStep(), new SmokePagesStep()];
-    if (options.conformance) steps.push(new RemoteConformanceStep());
+    if (options.conformance === true) steps.push(new RemoteConformanceStep());
     return new DeployPipeline(steps);
   }
 
   async run(context: DeployContext): Promise<DeployResult> {
     if (context.adminToken.length < 32) throw new Error('ADMIN_TOKEN must be at least 32 characters');
+    if (this.steps.some((step) => step instanceof RemoteConformanceStep || step.name === 'conformance')) {
+      assertWriteConformanceAllowed(context.target);
+    }
     const timings: Record<string, number> = {};
     for (const step of this.steps) {
       context.logger.info(`[${context.target.name}] ${step.name}`);
